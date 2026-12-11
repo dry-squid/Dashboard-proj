@@ -79,6 +79,33 @@ function parseMessages(body) {
   }
   return messages;
 }
+async function readProviderJson(response) {
+  const maxBytes = 1024 * 1024;
+  const advertised = Number(response.headers.get("content-length") || 0);
+  if (advertised > maxBytes) {
+    await response.body?.cancel();
+    throw new Error("Provider response exceeds size limit");
+  }
+  if (!response.body) throw new Error("Provider response body is empty");
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("Provider response exceeds size limit");
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
 function extractText(data) {
   if (typeof data?.text === "string") return data.text;
   if (typeof data?.output_text === "string") return data.output_text;
@@ -178,8 +205,10 @@ export function createDashboardServer(options = {}) {
         signal: controller.signal
       });
       let data;
-      try { data = await upstream.json(); }
-      catch { return fail(res, 502, "INVALID_PROVIDER_RESPONSE", "모델 제공자의 응답 JSON이 올바르지 않습니다.", true); }
+      try { data = await readProviderJson(upstream); }
+      catch {
+        return fail(res, 502, "INVALID_PROVIDER_RESPONSE", "모델 제공자의 응답이 올바르지 않거나 크기 제한을 초과했습니다.", true);
+      }
       if (!upstream.ok) {
         const retryable = upstream.status === 408 || upstream.status === 429 || upstream.status >= 500;
         return fail(res, upstream.status === 429 ? 429 : 502,
