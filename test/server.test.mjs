@@ -156,6 +156,17 @@ test("invalid message roles are rejected before provider invocation", async (t) 
   assert.equal(calls, 0);
 });
 
+test("oversized upstream response is rejected without forwarding provider body", async (t) => {
+  const oversized = "x".repeat(1024 * 1024 + 1);
+  const app = await startServer({ fetchImpl: async () => new Response(oversized, { status: 200 }) });
+  t.after(() => app.close());
+  const response = await post(app.origin, "/api/llm/primary", payload());
+  const data = await response.json();
+  assert.equal(response.status, 502);
+  assert.equal(data.error.code, "INVALID_PROVIDER_RESPONSE");
+  assert.equal(JSON.stringify(data).includes(oversized.slice(0, 100)), false);
+});
+
 test("static entrypoint is served with security headers and .env is not exposed", async (t) => {
   const app = await startServer({ staticRoot: new URL("./fixtures/", import.meta.url).pathname });
   t.after(() => app.close());
