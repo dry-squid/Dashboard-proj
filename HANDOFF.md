@@ -1,40 +1,43 @@
 # Session Handoff Note (7-Item Standard)
 
 ## 1. 작업 목표 및 완료 기준
-- 다중 LLM 요청의 브라우저 측 1차 호출부와 실패 시 2차 모델 폴백 흐름을 구현했습니다.
-- 입력·출력·시간·재시도·세션 호출 상한을 반영하고, 서버가 실제 한도를 집행해야 하는 API 계약을 문서화했습니다.
-- 실제 LLM 호출 완료 기준은 서버 프록시와 두 모델 endpoint를 연결한 뒤 확인해야 합니다.
+- 서울 현재 기온 추적 UI를 보존하면서 same-origin Node.js LLM 프록시를 추가했습니다.
+- 브라우저에 공급자 키를 보내지 않고 서버가 입력/출력/timeout/호출 상한을 적용합니다.
+- 실제 provider 실호출과 운영 배포는 자격증명 및 운영 환경 설정 후 확인해야 합니다.
 
-## 2. 현재 완료된 구현 및 커밋 해시
-- `llm_chain.js`: same-origin 1차·2차 endpoint 호출, 재시도, 10초 요청 timeout, 세션 내 브라우저 호출계수, 입력 추정 제한 및 UI 상태 처리.
-- `index.html`, `styles.css`: LLM 요청 UI를 추가하고 스크립트를 연결.
-- `LLM_API_CONTRACT.md`: 서버 endpoint, 입력/응답 형식, 비밀키 관리 및 강제 상한 규칙.
-- 커밋 해시: 이 도구에서는 Git 커밋을 생성하거나 확인하지 않았습니다.
+## 2. 현재 구현 파일
+- `server.mjs`: 정적 파일 allowlist, health endpoint, 1차/2차 모델 proxy, Origin 검증, HttpOnly 세션 쿠키, server-side tokenizer 및 호출 상한, upstream 응답 1 MiB 크기 제한.
+- `llm_chain.js`: 1차 재시도, 2차 폴백, 서버 오류 코드 처리, health 상태 확인.
+- `package.json`, `.env.example`, `.gitignore`: Node 실행과 서버 비밀값 관리.
+- `test/server.test.mjs`: mock provider/tokenizer 기반 서버 통합 테스트.
+- `LLM_API_CONTRACT.md`, `README_BACKEND.md`: API 계약, 보안, 설치 및 운영 문서.
 
-## 3. 고정 검사 10개 실행 방법 및 현재 결과
-- 실행 명령: `powershell -ExecutionPolicy Bypass -File .\verify_10.ps1`
-- 현재 결과: 실행하지 않았습니다. 이 작업 환경에는 PowerShell 실행 도구가 없습니다.
-- `verify_10.ps1`은 로그 파일 생성도 수행합니다. 로그가 만들어졌다고 실제 검사가 수행된 결과로 간주하지 말고 PowerShell에서 직접 실행해 결과를 확인하세요.
+## 3. 검증
+- 실행 명령: `npm test`
+- 로컬 검증: Node.js v22.16.0에서 11개 테스트 PASS, 0개 FAIL.
+- 구문 검사: `node --check server.mjs`, `node --check llm_chain.js` 통과.
+- 로컬 11개 테스트는 mock provider/tokenizer를 사용합니다. 실제 API 과금 호출, 운영 HTTPS 및 실제 공급자 폴백은 포함하지 않습니다.
 
-## 4. 공통 사용량 상한 및 환경 설정
-- `SPEC_LIMITS.json` 기준: 입력 2000 토큰 / 출력 500 토큰 / endpoint 요청 10초 / 1차 최대 2회 재시도 / 세션당 20회 모델 시도.
-- 클라이언트 입력 토큰 표시는 UTF-8 바이트 기반 추정치입니다. 서버는 실제 모델 토크나이저 기준으로 입력 상한과 출력 상한을 검증하고, 재시도와 폴백을 포함한 세션별 호출 수를 원자적으로 제한해야 합니다.
-- `POST /api/llm/primary`, `POST /api/llm/fallback` 구현 및 서버 비밀 저장소의 공급자 키 설정은 미완료입니다. 키를 브라우저 코드에 두지 마세요.
+## 4. 공통 사용량 상한 및 설정
+- `SPEC_LIMITS.json`: 입력 2000 토큰 / 출력 500 토큰 / provider timeout 10초 / 1차 최대 2회 재시도 / 세션당 최대 20회 모델 시도.
+- 서버는 `js-tiktoken`으로 입력 토큰을 다시 계산합니다. 브라우저 표시는 UTF-8 크기 기반 근사치입니다.
+- `PRIMARY_LLM_*`, `FALLBACK_LLM_*` 환경변수로 endpoint, API key, model, encoding을 설정합니다. 키는 `.env` 또는 배포 secret store에만 둡니다.
 
-## 5. 다음 세션(B)이 수행할 남은 작업
-- 서버 프록시를 구현하여 계약의 요청 형식·보안·토큰 상한·timeout·세션 한도를 적용합니다.
-- 1차/2차 provider를 서버 비밀 저장소에 구성한 후 성공, timeout/HTTP 실패, 폴백, 상한 초과 동작을 테스트합니다.
-- PowerShell에서 고정 검사 스크립트를 실행하고 결과를 확인합니다. 검사 스크립트의 검색 순서/선택 코드 파일도 실제 다중 LLM 모듈을 검사하는지 점검합니다.
+## 5. 다음 검증 과제
+- 운영 환경에서 `PUBLIC_ORIGIN`, `NODE_ENV=production`, `COOKIE_SECURE=true`를 지정하고 HTTPS reverse proxy 뒤 Origin 검증을 확인합니다.
+- 실제 1차 성공, timeout/429 재시도, 2차 성공, 세션 상한 초과를 실 provider 설정으로 검증합니다.
+- 다중 서버 인스턴스가 필요하면 세션 카운터를 Redis 등 공용 원자 저장소로 이전합니다.
+- 외부 수업 asset 3개는 별도 다운로드 및 SHA-256 검증이 필요하며 현재 완료 처리하지 않았습니다.
 
-## 6. 제약 사항 및 보존해야 할 기존 수정 사항
-- 기존 Open-Meteo 추적 기능, 출처 표기 상태, 합성 fixture 분리, 기존 날짜별 기록 규칙을 보존합니다.
-- 전체 순서 재생 기능은 추가하지 않았습니다.
-- 프런트엔드의 sessionStorage 호출 카운터는 우회 가능하므로 보안·비용 상한으로 간주하지 않습니다. 서버 상한은 필수입니다.
+## 6. 제약 및 보존 사항
+- 기존 Open-Meteo 조회, 출처·시각 표시, 날짜별 localStorage 기록, 합성 fixture 분리를 보존합니다.
+- 전체 fixture 일괄 재생 기능을 추가하지 않습니다.
+- 세션 카운터는 단일 Node 프로세스 메모리 기반이며 재시작/수평 확장을 넘어 보장되지 않습니다.
+- 순수 정적 호스팅에서는 Node API가 실행되지 않습니다.
 
-## 7. 새 환경 재현 절차
-1. `git clone https://github.com/dry-squid/Dashboard-proj.git`
-2. `cd Dashboard-proj`
-3. 정적 파일에 `index.html`, `styles.css`, `app.js`, `llm_chain.js`를 포함해 HTTPS로 배포합니다.
-4. same-origin LLM 프록시 endpoint를 구현한 뒤 `LLM_API_CONTRACT.md`를 따라 연동합니다.
-5. `powershell -ExecutionPolicy Bypass -File .\verify_10.ps1` 실행 후 결과를 검토합니다.
-6. 프록시가 연결되지 않으면 LLM UI는 endpoint 연결 오류를 표시하는 것이 정상이며 실제 모델 호출 성공으로 간주하지 않습니다.
+## 7. 새 환경 재현
+1. `npm install`
+2. `.env.example`을 `.env`로 복사하고 1차/2차 provider 설정을 채웁니다.
+3. `npm test` 및 `node --check server.mjs`를 실행합니다.
+4. `npm start`로 서버를 실행하고 `/api/health`를 확인합니다.
+5. 실제 provider 설정으로 1차 및 fallback 동작을 확인합니다.
