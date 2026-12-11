@@ -126,9 +126,17 @@
         throw error;
       }
       if (!response.ok) {
-        const error = new Error(`LLM ${path === PRIMARY_ENDPOINT ? "1차" : "2차"} 호출 실패 (HTTP ${response.status}).`);
-        error.retryable = response.status === 408 || response.status === 429 || response.status >= 500;
+        const apiError = data?.error || {};
+        const error = new Error(apiError.message || `LLM ${path === PRIMARY_ENDPOINT ? "1차" : "2차"} 호출 실패 (HTTP ${response.status}).`);
         error.status = response.status;
+        error.serverCode = apiError.code || "";
+        error.retryable = typeof apiError.retryable === "boolean"
+          ? apiError.retryable
+          : response.status === 408 || response.status === 429 || response.status >= 500;
+        if (error.serverCode === "SESSION_LIMIT") error.code = "session-limit";
+        if (["INPUT_TOO_LARGE", "INVALID_REQUEST", "INVALID_MESSAGES", "INVALID_OUTPUT_LIMIT"].includes(error.serverCode)) {
+          error.code = "terminal-request-error";
+        }
         throw error;
       }
       const text = typeof data?.text === "string" ? data.text
@@ -159,7 +167,7 @@
       }
     }
 
-    if (primaryError?.code === "session-limit" || primaryError?.code === "quota-storage") throw primaryError;
+    if (["session-limit", "quota-storage", "terminal-request-error"].includes(primaryError?.code)) throw primaryError;
     // 1차 모델의 비재시도 오류 또는 최대 재시도 후 2차 endpoint를 한 번 호출한다.
     try {
       const result = await callEndpoint(FALLBACK_ENDPOINT, prompt);
@@ -207,7 +215,24 @@
     button.addEventListener("click", run);
     updateCounter();
     updateControls();
-    byId("llm-status").textContent = "서버 측 LLM 프록시가 준비되면 1차 호출을 시작할 수 있습니다.";
+    byId("llm-status").textContent = "서버 연결 상태를 확인하고 있습니다.";
+    fetch("/api/health", { credentials: "same-origin", cache: "no-store" })
+      .then((response) => {
+        if (!response.ok) throw new Error("health check failed");
+        return response.json();
+      })
+      .then((health) => {
+        const primary = Boolean(health?.llm?.primaryConfigured);
+        const fallback = Boolean(health?.llm?.fallbackConfigured);
+        byId("llm-status").textContent = primary && fallback
+          ? "서버 연결됨 · 1차 및 2차 모델 설정 완료"
+          : primary || fallback
+            ? "서버 연결됨 · 한쪽 모델 설정만 완료됨. 서버 환경변수를 확인하세요."
+            : "서버 연결됨 · 모델 API key/model 설정이 필요합니다.";
+      })
+      .catch(() => {
+        byId("llm-status").textContent = "LLM 서버에 연결할 수 없습니다. 정적 파일만 배포했거나 서버 주소·라우팅을 확인해야 합니다.";
+      });
   }
 
   window.MultiLlmChain = Object.freeze({ init, limits: LIMITS });
