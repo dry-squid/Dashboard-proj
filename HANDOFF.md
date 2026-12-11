@@ -6,7 +6,7 @@
 - 실제 provider 실호출과 운영 배포는 자격증명 및 운영 환경 설정 후 확인해야 합니다.
 
 ## 2. 현재 구현 파일
-- `server.mjs`: 정적 파일 allowlist, health endpoint, 1차/2차 모델 proxy, Origin 검증, HttpOnly 세션 쿠키, server-side tokenizer 및 호출 상한.
+- `server.mjs`: 정적 파일 allowlist, health endpoint, 1차/2차 모델 proxy, Origin 검증, HttpOnly 세션 쿠키, server-side tokenizer 및 호출 상한, upstream 응답 1 MiB 크기 제한.
 - `llm_chain.js`: 1차 재시도, 2차 폴백, 서버 오류 코드 처리, health 상태 확인.
 - `package.json`, `.env.example`, `.gitignore`: Node 실행과 서버 비밀값 관리.
 - `test/server.test.mjs`: mock provider/tokenizer 기반 서버 통합 테스트.
