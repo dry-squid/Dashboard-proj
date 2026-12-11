@@ -131,11 +131,10 @@
 
   // 합성 테스트 전용 adapter. 실제 API의 fetch 경로·실제 기록 저장소와 분리한다.
   const synthetic = {
-    history: [], lastGood: null, errorCode: "none", status: "fresh", replayLog: [],
+    history: [], lastGood: null, errorCode: "none", status: "fresh",
     fixtures: {
       "d1a": { type: "success", date: "2099-01-10", time: "2099-01-10T09:00", value: 3.2, unit: "°C" },
       "d1b": { type: "success", date: "2099-01-10", time: "2099-01-10T15:00", value: 5.4, unit: "°C" },
-      "d1c": { type: "success", date: "2099-01-10", time: "2099-01-10T17:00", value: 6.1, unit: "°C" },
       "delay": { type: "failure", code: "timeout", title: "응답 지연", description: "모의 응답이 10초 제한을 넘었습니다.", action: "네트워크 상태를 확인하고 재시도를 선택하세요." },
       "http-denied": { type: "failure", code: "http_403", title: "접근 거부 (HTTP 403)", description: "외부 데이터 소스가 모의 요청을 거부했습니다.", action: "공개 API의 접근 정책을 확인하세요. 이 데모에는 키를 입력하지 마세요." },
       "rate-limit": { type: "failure", code: "rate_limited", title: "호출 제한 (HTTP 429)", description: "모의 호출 제한 응답을 받았습니다.", action: "잠시 기다린 뒤 다시 시도하세요." },
@@ -155,17 +154,10 @@
   }
   function playFixture(name) {
     if (name === "clear") {
-      synthetic.history = []; synthetic.lastGood = null; synthetic.errorCode = "none"; synthetic.status = "fresh"; synthetic.replayLog = [];
+      synthetic.history = []; synthetic.lastGood = null; synthetic.errorCode = "none"; synthetic.status = "fresh";
       el("fixture-value").textContent = "fixture 대기";
       el("fixture-message").textContent = "합성 재생은 공개 API를 호출하거나 실제 기록을 변경하지 않습니다.";
       el("fixture-next").textContent = ""; renderSynthetic(); return;
-    }
-    if (name === "run-all") {
-      synthetic.history = []; synthetic.lastGood = null; synthetic.errorCode = "none"; synthetic.status = "fresh"; synthetic.replayLog = [];
-      for (const step of ["d1a", "d1b", "d1c", "delay", "http-denied", "rate-limit", "offline", "schema-change", "recover-d2"]) playFixture(step);
-      el("fixture-message").textContent = `전체 재생 완료: D1-A→D1-B→D1-C (같은 합성 날짜 3회), 지연·403·429·오프라인·스키마 변경, recover-d2. — 합성 전용.`;
-      el("fixture-next").textContent = "검증: 2099-01-10 한 건(마지막 값 6.1 갱신), 2099-01-11 한 건(값 4.1 추가), 총 2건이며 복구 후 fresh / none입니다.";
-      renderSynthetic(); return;
     }
     const fixture = synthetic.fixtures[name];
     if (!fixture) return;
@@ -176,7 +168,6 @@
       const index = synthetic.history.findIndex((item) => item.date === record.date);
       if (index >= 0) synthetic.history[index] = record; else synthetic.history.push(record);
       synthetic.lastGood = record; synthetic.status = "fresh"; synthetic.errorCode = "none";
-      synthetic.replayLog.push(name);
       el("fixture-message").textContent = `${name} 정상 합성 응답: ${record.date} ${fmt(record.value, record.unit)} 저장. 같은 날짜면 한 건을 갱신합니다.`;
       el("fixture-next").textContent = name === "recover-d2"
         ? "복구 확인: fresh / none. 새 합성 날짜 2099-01-11 기록은 정확히 1건 추가되었습니다. (합성값이며 실제 날짜 증거가 아님)"
@@ -187,7 +178,6 @@
         const index = synthetic.history.findIndex((item) => item.date === synthetic.lastGood.date);
         if (index >= 0) synthetic.history[index] = { ...synthetic.history[index], stale: true };
       }
-      synthetic.replayLog.push(name);
       el("fixture-message").textContent = `${fixture.title}: ${fixture.description} ${synthetic.lastGood ? `마지막 정상값 ${fmt(synthetic.lastGood.value, synthetic.lastGood.unit)} (${synthetic.lastGood.date})을 지우지 않고 stale로 유지합니다.` : "아직 유지할 정상값이 없습니다."}`;
       el("fixture-next").textContent = `다음 조치: ${fixture.action} 마지막 정상값 복구 확인에는 recover-d2를 누르세요.`;
     }
