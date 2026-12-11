@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Dashboard-proj의 기존 기능과 Node.js LLM 백엔드 추가 이후 구현 상태를 비교한 보고서">
+  <title>Dashboard-proj 구현 전후 비교 보고서</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172b3a;
+      --muted: #5b6c78;
+      --line: #d9e1e6;
+      --paper: #f4f7f9;
+      --card: #fff;
+      --blue: #165b78;
+      --blue-soft: #e9f3f7;
+      --green: #176b49;
+      --green-soft: #e7f5ed;
+      --amber: #845b10;
+      --amber-soft: #fff5df;
+      --red: #9a3434;
+      --red-soft: #fff0ee;
+      font-family: Inter, Pretendard, "Noto Sans KR", system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); line-height: 1.62; }
+    .wrap { width: min(1120px, calc(100% - 36px)); margin: 0 auto; }
+    header { padding: 52px 0 30px; }
+    .eyebrow { margin: 0 0 8px; color: var(--blue); font-size: .76rem; font-weight: 800; letter-spacing: .12em; }
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.2rem); letter-spacing: -.045em; line-height: 1.16; }
+    .lede { max-width: 780px; color: var(--muted); font-size: 1.06rem; margin: 18px 0 0; }
+    main { padding-bottom: 54px; }
+    section { margin: 20px 0; }
+    h2 { font-size: 1.38rem; letter-spacing: -.025em; margin: 0 0 14px; }
+    h3 { font-size: 1rem; margin: 0 0 10px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: clamp(18px, 3vw, 28px); box-shadow: 0 8px 28px rgba(25, 54, 70, .045); }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .stat { background: #f8fafb; border: 1px solid var(--line); border-radius: 12px; padding: 17px; }
+    .stat strong { display: block; font-size: clamp(1.4rem, 3vw, 2rem); line-height: 1.2; letter-spacing: -.04em; }
+    .stat span { color: var(--muted); font-size: .85rem; }
+    .commit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+    .commit { border: 1px solid var(--line); border-radius: 12px; padding: 15px; min-width: 0; }
+    .commit small { color: var(--muted); display: block; margin-bottom: 5px; }
+    code, .sha { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+    .sha { font-size: .82rem; }
+    a { color: var(--blue); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+    .summary { border-left: 4px solid var(--blue); background: var(--blue-soft); border-radius: 8px; padding: 16px 18px; }
+    .summary strong { display: block; margin-bottom: 4px; }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; background: #fff; }
+    th, td { text-align: left; vertical-align: top; padding: 13px 14px; border-bottom: 1px solid var(--line); }
+    th { background: #f6f9fa; color: #435563; font-size: .8rem; white-space: nowrap; }
+    td { font-size: .91rem; }
+    tr:last-child td { border-bottom: 0; }
+    .tag { display: inline-block; border-radius: 999px; padding: 3px 9px; font-size: .75rem; font-weight: 800; white-space: nowrap; }
+    .tag.old { background: #edf1f4; color: #455762; }
+    .tag.new { background: var(--green-soft); color: var(--green); }
+    .tag.change { background: var(--blue-soft); color: var(--blue); }
+    .tag.pending { background: var(--amber-soft); color: var(--amber); }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    ul { margin: 8px 0 0; padding-left: 20px; }
+    li { margin: 5px 0; }
+    .filelist { columns: 2; column-gap: 28px; }
+    .filelist li { break-inside: avoid; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .87rem; }
+    .warning { border: 1px solid #ecd9a8; background: var(--amber-soft); border-radius: 12px; padding: 16px 18px; }
+    .warning h3 { color: var(--amber); }
+    footer { padding: 0 0 34px; color: var(--muted); font-size: .84rem; }
+    @media (max-width: 760px) {
+      .stats { grid-template-columns: repeat(2, 1fr); }
+      .commit-grid, .two-col { grid-template-columns: 1fr; }
+      .filelist { columns: 1; }
+      header { padding-top: 34px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="wrap">
+    <p class="eyebrow">DASHBOARD-PROJ · CHANGE REVIEW</p>
+    <h1>구현 전후 비교 보고서</h1>
+    <p class="lede">기존 대시보드에 이미 구현돼 있던 기능과 이번 작업에서 새로 추가·변경한 기능을 분리했습니다. 비교는 병합 직전 기준 커밋과 현재 main 병합 커밋을 대상으로 합니다.</p>
+  </header>
+
+  <main class="wrap">
+    <section class="card">
+      <div class="stats">
+        <div class="stat"><strong>13</strong><span>변경 파일</span></div>
+        <div class="stat"><strong>8</strong><span>신규 파일</span></div>
+        <div class="stat"><strong>5</strong><span>수정 파일</span></div>
+        <div class="stat"><strong>10 / 10</strong><span>GitHub Actions 테스트 통과</span></div>
+      </div>
+      <div class="commit-grid">
+        <div class="commit">
+          <small>변경 전 · 병합 직전 기준</small>
+          <div class="sha">1c48b550ae9f8980b58cdae6788241d5a3d1fc7f</div>
+          <a href="https://github.com/dry-squid/Dashboard-proj/commit/1c48b550ae9f8980b58cdae6788241d5a3d1fc7f">기준 커밋 보기</a>
+        </div>
+        <div class="commit">
+          <small>변경 후 · 현재 main</small>
+          <div class="sha">74e8dabb05537805db950d3f35474eb78881454f</div>
+          <a href="https://github.com/dry-squid/Dashboard-proj/commit/74e8dabb05537805db950d3f35474eb78881454f">병합 커밋 보기</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="summary">
+      <strong>핵심 결론</strong>
+      기존 프로젝트의 서울 기온 조회·기록·오류 fixture 화면은 이미 구현돼 있었고 이번 변경에서 유지됐습니다. 가장 큰 미완성 영역이던 LLM 서버 프록시는 이전에 API 계약과 브라우저 호출 흐름만 있었고, 실제 서버 endpoint는 없었습니다. 이번 변경에서 Node.js 서버, 서버 측 제한·보안, 자동 테스트 및 CI를 추가했습니다.
+    </section>
+
+    <section>
+      <h2>1. 기능별 전후 비교</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>기능 영역</th><th>변경 전</th><th>변경 후</th><th>판정</th></tr></thead>
+          <tbody>
+            <tr><td><strong>서울 현재 기온 조회</strong></td><td>Open-Meteo 공개 API를 브라우저에서 직접 조회. 고정 서울 좌표와 °C 단위 사용.</td><td>기존 조회 흐름과 화면을 보존. 서버 LLM 기능과 분리 유지.</td><td><span class="tag old">기존 구현 유지</span></td></tr>
+            <tr><td><strong>관측·조회 시각 및 KST</strong></td><td>출처 관측 시각, 브라우저 조회 시각, Asia/Seoul 날짜키 표시.</td><td>기존 표시 및 날짜 기준 로직 보존.</td><td><span class="tag old">기존 구현 유지</span></td></tr>
+            <tr><td><strong>날짜별 실제 기록</strong></td><td>localStorage에 KST 날짜별 1건 저장. 같은 날짜는 갱신하고 다른 날짜는 추가.</td><td>기존 저장소·갱신 규칙을 변경하지 않음.</td><td><span class="tag old">기존 구현 유지</span></td></tr>
+            <tr><td><strong>원본 응답 대조</strong></td><td>원본 기온·저장값·화면값 비교와 raw JSON 표시.</td><td>기존 대조 UI 보존.</td><td><span class="tag old">기존 구현 유지</span></td></tr>
+            <tr><td><strong>합성 실패·복구 fixture</strong></td><td>정상·지연·접근 거부·호출 제한·오프라인·스키마 변경·복구 테스트 UI. 실제 기록과 분리.</td><td>기존 fixture와 분리 원칙 보존. 전체 일괄 재생은 추가하지 않음.</td><td><span class="tag old">기존 구현 유지</span></td></tr>
+            <tr><td><strong>LLM 요청 UI</strong></td><td>프롬프트 입력창, 호출 버튼, 응답 표시 영역이 존재.</td><td>기존 UI 유지. /api/health를 조회해 서버 및 모델 설정 상태를 표시.</td><td><span class="tag change">기존 기능 개선</span></td></tr>
+            <tr><td><strong>브라우저 LLM 호출 체인</strong></td><td>1차 endpoint 호출, 재시도, 실패 시 2차 폴백 흐름과 브라우저 세션 카운터 구현. 서버 endpoint는 없음.</td><td>서버 오류 코드·retryable을 해석하고, 입력/세션 한도 오류에서 불필요한 폴백을 중단. 서버 health 상태 표시.</td><td><span class="tag change">기존 기능 연결·개선</span></td></tr>
+            <tr><td><strong>실제 LLM API 서버</strong></td><td>미구현. API 계약 문서에 endpoint 요구사항만 정의.</td><td>Node.js server.mjs에 /api/health, /api/llm/primary, /api/llm/fallback 구현.</td><td><span class="tag new">신규 구현</span></td></tr>
+            <tr><td><strong>공급자 키·모델 설정</strong></td><td>프런트엔드에 키를 두지 말라는 문서 요구만 존재. 실제 서버 구성 부재.</td><td>PRIMARY_LLM_* 및 FALLBACK_LLM_* 환경변수에서 서버가 endpoint·API key·model·encoding을 읽음. .env는 Git 제외.</td><td><span class="tag new">신규 구현</span></td></tr>
+            <tr><td><strong>입력 토큰 제한</strong></td><td>브라우저 UTF-8 크기 기반 근사치만 계산. 실제 tokenizer 검증은 서버 요구사항으로 문서화.</td><td>서버에서 js-tiktoken으로 입력을 재계산하고 2,000토큰 초과 요청 거부.</td><td><span class="tag new">서버 강제 추가</span></td></tr>
+            <tr><td><strong>출력·시간·호출 상한</strong></td><td>프런트엔드 설정 및 서버 적용 요구사항 문서화. 실제 서버 강제는 없음.</td><td>서버에서 출력 최대 500토큰, provider 요청 10초, 세션당 최대 20회 모델 시도 제한.</td><td><span class="tag new">서버 강제 추가</span></td></tr>
+            <tr><td><strong>요청 보안·세션</strong></td><td>same-origin 및 세션 제한 필요성을 API 계약에 기술했으나 서버 적용은 없음.</td><td>Origin 검사, HttpOnly·SameSite 세션 쿠키, 정적 파일 allowlist, 보안 헤더, 요청/응답 크기 제한 적용.</td><td><span class="tag new">신규 구현</span></td></tr>
+            <tr><td><strong>자동 통합 테스트</strong></td><td>고정 PowerShell 검사는 파일·문자열 중심의 정적 검증. 서버 API 테스트 없음.</td><td>mock provider/tokenizer 기반 Node 통합 테스트 10개 추가.</td><td><span class="tag new">신규 구현</span></td></tr>
+            <tr><td><strong>CI 자동 실행</strong></td><td>GitHub Actions workflow 없음.</td><td>push 및 pull request에서 Node 구문 검사와 npm test 실행.</td><td><span class="tag new">신규 구현</span></td></tr>
+            <tr><td><strong>실행·운영 문서</strong></td><td>정적 웹앱 배포 중심 문서. 백엔드 실행 절차는 없음.</td><td>Node 실행, 환경변수, HTTPS 운영 설정, 제한사항 문서 보완.</td><td><span class="tag change">문서 확장</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="two-col">
+      <div class="card">
+        <h2>2. 새로 추가한 파일 8개</h2>
+        <ul class="filelist">
+          <li>.env.example</li>
+          <li>.github/workflows/ci.yml</li>
+          <li>.gitignore</li>
+          <li>README_BACKEND.md</li>
+          <li>package.json</li>
+          <li>server.mjs</li>
+          <li>test/fixtures/index.html</li>
+          <li>test/server.test.mjs</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2>3. 수정한 파일 5개</h2>
+        <ul>
+          <li><code>HANDOFF.md</code> — 구현·검증·운영 인수인계 갱신</li>
+          <li><code>LLM_API_CONTRACT.md</code> — 실제 서버 API·보안 계약 반영</li>
+          <li><code>README.md</code> — 정적 앱에서 Node 서버 실행 안내로 확장</li>
+          <li><code>llm_chain.js</code> — 서버 오류 코드 및 health 확인 연결</li>
+          <li><code>verify_10.ps1</code> — npm 통합 테스트 실행 단계 추가</li>
+        </ul>
+        <p><strong>변경하지 않은 핵심 파일:</strong> <code>index.html</code>, <code>app.js</code>, <code>styles.css</code>, <code>SPEC_LIMITS.json</code>. 기존 대시보드 UI·날씨 조회·CSS·공통 한도 파일은 이번 PR에서 수정하지 않았습니다.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. 자동 검증 결과</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>검증 단계</th><th>결과</th><th>확인 내용</th></tr></thead>
+          <tbody>
+            <tr><td>의존성 설치</td><td><span class="tag new">성공</span></td><td>npm install --no-audit --no-fund</td></tr>
+            <tr><td>서버 구문 검사</td><td><span class="tag new">통과</span></td><td>node --check server.mjs</td></tr>
+            <tr><td>브라우저 체인 구문 검사</td><td><span class="tag new">통과</span></td><td>node --check llm_chain.js</td></tr>
+            <tr><td>Node 통합 테스트</td><td><span class="tag new">10 / 10</span></td><td>10 passed, 0 failed, 0 skipped, 약 275ms</td></tr>
+            <tr><td>GitHub Actions job</td><td><span class="tag new">success</span></td><td>병합된 main 커밋을 대상으로 전체 job 성공.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><a href="https://github.com/dry-squid/Dashboard-proj/actions/runs/48727845510">GitHub Actions 원본 로그 보기</a></p>
+    </section>
+
+    <section class="warning">
+      <h3>5. 통과한 테스트가 증명하지 않는 것</h3>
+      <ul>
+        <li><strong>실제 공급자 호출:</strong> 테스트는 mock provider/tokenizer 기반입니다. 실제 API 키로 과금되는 호출이나 실제 모델 응답 성공은 검증하지 않았습니다.</li>
+        <li><strong>실제 1차 장애 후 폴백:</strong> 서버의 primary/fallback endpoint와 각 설정 사용은 검증했지만, 실제 공급자 장애를 만들어 end-to-end 폴백이 되는지는 실 provider 환경에서 별도 확인해야 합니다.</li>
+        <li><strong>운영 배포:</strong> HTTPS, reverse proxy, 실제 도메인, secret store 등록 및 배포 환경 설정은 검증하지 않았습니다.</li>
+        <li><strong>다중 인스턴스:</strong> 세션 카운터는 단일 Node 프로세스 메모리에 저장됩니다. 서버 재시작 또는 여러 인스턴스 사이에 호출량 상태가 공유되지 않으므로, 수평 확장 시 Redis 같은 공용 원자 저장소가 필요합니다.</li>
+        <li><strong>정적 호스팅:</strong> GitHub Pages 같은 순수 정적 호스팅은 Node API를 실행하지 못합니다. Node 서버를 배포하거나 same-origin reverse proxy를 구성해야 LLM endpoint가 동작합니다.</li>
+        <li><strong>외부 검증 자료:</strong> 별도 수업 asset 3개의 SHA-256 및 외부 fixture 규격 대조는 완료되지 않았습니다.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>6. 최종 판정</h2>
+      <p><strong>기존 대시보드:</strong> 이미 구현된 기상 조회·기록·fixture 기능을 보존했습니다.</p>
+      <p><strong>이번 개발의 핵심 성과:</strong> 문서로만 존재하던 LLM 서버 기능을 실제 Node.js API로 구현하고, 서버 강제 사용량 제한 및 요청 보안, 통합 테스트, CI를 추가했습니다.</p>
+      <p><strong>운영 준비 상태:</strong> 코드·자동 테스트 기준 통과. 실제 provider 키 구성과 운영 배포 전까지 실사용 완료로 간주하지 않습니다.</p>
+      <p><a href="https://github.com/dry-squid/Dashboard-proj">저장소</a> · <a href="https://github.com/dry-squid/Dashboard-proj/commit/74e8dabb05537805db950d3f35474eb78881454f">이번 구현 병합 커밋</a></p>
+    </section>
+  </main>
+  <footer class="wrap">
+    <p>작성 기준일: 2026-12-11 · 저장소: dry-squid/Dashboard-proj · 본 보고서는 GitHub PR #1 변경 파일, 기준 커밋, 병합 커밋 및 GitHub Actions 로그를 바탕으로 작성했습니다.</p>
+  </footer>
+</body>
+</html>
