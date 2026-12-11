@@ -1,12 +1,21 @@
 # 서울 현재 기온 추적 정보판
 
-공개 Open-Meteo Forecast API에서 서울(37.5665, 126.9780)의 `current.temperature_2m`를 조회하는 정적 웹앱입니다. Open-Meteo는 인증키 없이 사용할 수 있습니다. 웹 브라우저가 API를 직접 호출하며 비밀키는 사용·보관하지 않습니다.
+공개 Open-Meteo Forecast API에서 서울(37.5665, 126.9780)의 `current.temperature_2m`를 조회하는 웹앱입니다. Open-Meteo는 인증키 없이 사용할 수 있으며 브라우저가 API를 직접 호출합니다. LLM 요청은 same-origin Node.js 프록시를 통해 처리하고 공급자 API 키는 서버에서만 사용합니다.
 
 ## 실행
 
-`index.html`, `styles.css`, `app.js`, `llm_chain.js`를 정적 웹 호스팅에 함께 배포하세요. 브라우저의 `file://` 대신 HTTPS 정적 사이트 또는 로컬 정적 HTTP 서버를 사용합니다. 공개 심사 URL은 로그인이나 접근 승인이 필요 없는 주소여야 합니다. 배포 주소를 만든 뒤 새 시크릿 창에서 직접 확인하고 제출하세요.
+Node.js 20.6 이상 환경에서 다음 명령으로 실행합니다.
 
-LLM 기능은 same-origin 서버 프록시 `/api/llm/primary` 및 `/api/llm/fallback`이 구현된 뒤 작동합니다. 현재 프로젝트에는 정적 웹앱용 프록시 서버가 없으므로, 서버 endpoint를 배포하기 전에는 브라우저가 LLM 응답을 받을 수 없습니다. 계약과 보안 요건은 `LLM_API_CONTRACT.md`를 참조하세요. 공급자 API 키를 프런트엔드에 추가하지 마세요.
+```bash
+npm install
+cp .env.example .env
+# .env에 1차/2차 공급자 API key와 model을 설정
+npm start
+```
+
+`http://localhost:3000`에서 대시보드를 확인하고 `/api/health`에서 서버 및 모델 설정 상태를 확인합니다. Node 서버가 정적 파일과 LLM API를 같은 origin으로 제공합니다. GitHub Pages와 같은 순수 정적 호스팅은 Node API를 실행하지 못하므로 LLM 기능을 사용하려면 Node 서버를 배포하거나 same-origin reverse proxy를 구성해야 합니다. 운영 환경은 HTTPS를 사용하세요.
+
+공급자 API 키는 서버 `.env` 또는 배포 플랫폼 secret store에만 보관합니다. `.env`를 Git에 커밋하거나 브라우저 코드에 키를 넣지 마세요. 자세한 설정은 `README_BACKEND.md`와 `LLM_API_CONTRACT.md`를 참조하세요.
 
 ## 짧은 확인 방법 (T04-C27)
 
@@ -27,12 +36,12 @@ LLM 기능은 same-origin 서버 프록시 `/api/llm/primary` 및 `/api/llm/fall
 
 - 제한 설정은 `SPEC_LIMITS.json`에 정의되어 있습니다: 입력 2000 토큰, 출력 500 토큰, endpoint timeout 10초, 1차 재시도 최대 2회, 세션당 최대 20회 모델 시도.
 - 브라우저는 `llm_chain.js`를 통해 먼저 `/api/llm/primary`를 호출합니다. 네트워크/타임아웃 및 HTTP 408/429/5xx는 최초 호출 뒤 최대 두 번 재시도하고, 1차가 최종 실패하면 `/api/llm/fallback`을 한 번 호출합니다. 오류 응답의 다른 상태코드는 재시도하지 않고 2차 호출로 넘어갑니다.
-- 화면의 토큰 계산은 UTF-8 크기 기반 추정입니다. 실제 토큰 한도와 비용 한도는 서버에서 모델 tokenizer 및 서버 세션 기준으로 강제해야 합니다. 브라우저의 `sessionStorage` 카운터만으로는 상한을 안전하게 보장할 수 없습니다.
-- 서버 구현, provider 키 설정, 실제 LLM 호출 및 폴백 검증은 아직 완료되지 않았습니다. 상세 서버 계약은 `LLM_API_CONTRACT.md`를 확인하세요. 브라우저에 공급자 키를 저장하지 않습니다.
+- 화면의 토큰 계산은 UTF-8 크기 기반 추정치입니다. 서버는 `js-tiktoken`으로 입력 토큰을 다시 계산하고 출력 최대 500 토큰 및 세션당 모델 시도 20회를 검증합니다. 브라우저 `sessionStorage` 카운터는 UX 보조 제한입니다.
+- Node.js 서버 프록시와 mock 기반 통합 테스트가 포함되어 있습니다. 실제 공급자 API key/model 설정, 실과금 호출, 운영 HTTPS 배포와 실제 공급자 폴백은 별도 검증해야 합니다. 세션 카운터는 단일 Node 프로세스 메모리 기반입니다.
 
 ## 제출 확인 및 미완료 항목
 
-현재 작업 디렉터리에는 앱 소스만 있으며 실제 배포 주소가 아직 정해지지 않았습니다. 따라서 공개 시크릿 창 접근 가능성, 실제 네트워크 조회, 서로 다른 두 KST 날짜의 실제 기록, 브라우저 개발자 도구 및 전체 Git 기록의 비밀값 검색은 이 산출물만으로 확인했다고 주장하지 않습니다. 기존 Open-Meteo API는 무키 공개 호출 경로입니다. LLM 서버용 키가 설정되는 경우에는 서버 비밀 저장소에만 둬야 합니다.
+실제 공개 배포 주소가 아직 정해지지 않았습니다. 따라서 공개 시크릿 창 접근 가능성, 실제 네트워크 조회, 서로 다른 두 KST 날짜의 실제 기록, 브라우저 개발자 도구 및 전체 Git 기록의 비밀값 검색은 이 산출물만으로 확인했다고 주장하지 않습니다. 기존 Open-Meteo API는 무키 공개 호출 경로입니다. LLM 서버용 키가 설정되는 경우에는 서버 비밀 저장소에만 둬야 합니다.
 
 요청된 `assets/studio-task-assets/t04-real-information-board/README.md`, `public-contract.json`, `asset-manifest.json` 원격 파일은 이 작업 환경에서 내려받거나 SHA-256을 확인할 네트워크/명령 실행 도구가 없어 추가하지 않았습니다. 원본 asset 파일을 받을 수 있는 환경에서 세 파일의 SHA-256을 확인하고, 참조 adapter가 요구하는 fixture 형식과 본 앱 fixture가 같은지 대조해야 합니다. 현재 fixture는 본 앱에 내장한 합성 테스트이며 외부 참조 asset에서 재생했다고 주장하지 않습니다.
 
@@ -56,10 +65,10 @@ LLM 기능은 same-origin 서버 프록시 `/api/llm/primary` 및 `/api/llm/fall
 
 ### 제출 전에 직접 수행할 것
 
-1. HTTPS 정적 호스팅에 `index.html`, `styles.css`, `app.js`, `llm_chain.js`를 배포하고 실제 주소를 위 확인 절차 및 제출물에 기입합니다. 새 시크릿 창에서 로그인 없이 열리는지 확인합니다.
+1. Node.js 서버를 HTTPS 지원 호스팅에 배포하고 `PUBLIC_ORIGIN`, `NODE_ENV=production`, `COOKIE_SECURE=true`를 설정합니다. 공개 주소가 로그인 없이 열리는지와 `/api/health` 응답을 확인합니다.
 2. `공개 데이터 지금 조회`를 눌러 실응답의 원본 JSON·저장값·화면 표시값과 출처·관측 시각·조회 시각을 확인합니다.
 3. 다른 Asia/Seoul 날짜에 다시 조회합니다. 두 기록의 출처 URL·관측 시각·정규화 값·단위를 대조하고 전일 대비를 직접 뺄셈으로 재계산합니다.
-4. LLM 서버를 구현할 경우 `LLM_API_CONTRACT.md`에 따라 same-origin 프록시, 공급자 키의 서버 전용 보관, 서버 기준 토큰/호출 상한을 설정한 뒤 실제 1차 성공·2차 폴백·제한 초과를 검증합니다.
+4. `README_BACKEND.md`와 `LLM_API_CONTRACT.md`에 따라 공급자 키를 서버 secret store에 설정한 뒤 실제 1차 성공·2차 폴백·제한 초과를 검증합니다. 자동 테스트는 `npm test`로 실행합니다.
 5. 개발자 도구의 Sources/Network와 배포 파일에서 공급자 키가 노출되지 않는지 확인하고, Git 저장소 전체에서 비밀값 검색을 수행합니다.
 6. 공개 asset 세 개의 SHA-256을 검증합니다. fixture 영역에서 D1-A와 D1-B를 재생해 같은 날짜 기록 갱신을 확인하고, 각 실패 fixture 뒤에 `recover-d2`를 눌러 마지막값 보존/stale, 새 합성 날짜 기록, `fresh / none` 복구를 확인합니다. 전체 순서 재생 항목은 없으며, 합성 데이터는 실제 두 날짜 증거를 대체하지 않습니다.
 
